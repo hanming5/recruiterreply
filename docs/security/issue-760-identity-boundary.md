@@ -28,3 +28,8 @@ After changing the application BFF client, update only the application secret
 fields (`CognitoBff:Issuer`, `Domain`, `ClientId`, `ClientSecret`, and the
 machine-client values). Do not update `DEV_COGNITO_DOMAIN` or
 `DEV_COGNITO_CLIENT_ID`; those continue to identify the perimeter client.
+
+The application secret must also retain the existing API audience, callback and
+logout URIs, session table/KMS identifiers, and CSRF settings. Read back only
+non-secret metadata and secret key names during verification; never print client
+secrets, OAuth codes, tokens, cookies, or passwords.
