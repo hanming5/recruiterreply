@@ -25,6 +25,10 @@ const privateEnvironmentIdentity = fs.readFileSync(
   path.resolve(__dirname, '../../../infra/aws/terraform/global/private_environment_identity.tf'),
   'utf8',
 );
+const applicationManagedLogin = fs.readFileSync(
+  path.resolve(__dirname, '../../../infra/aws/terraform/global/application_managed_login.tf'),
+  'utf8',
+);
 
 test('Terraform audit uses Node 24 actions and a deliberate runner pin', () => {
   assert.match(audit, /runs-on:\s*ubuntu-24\.04/);
@@ -94,7 +98,7 @@ test('RR-709 audit mode is manual, immutable and create-only', () => {
   assert.match(audit, /-lock=false/);
   assert.doesNotMatch(audit, /-target=/);
   assert.match(audit, /rr709-dev-plan-summary\.cjs/);
-  assert.match(rr709PlanSummary, /module\.private_environment_identity\["dev"\]\.aws_cognito_user_pool_domain\.application_managed\[0\]/);
+  assert.match(rr709PlanSummary, /module\.application_identity\["dev"\]\.aws_cognito_user_pool_domain\.managed_login\[0\]/);
   assert.match(rr709PlanSummary, /aws_route53_record\.application_managed_login\["dev"\]/);
   assert.match(rr709PlanSummary, /module\.cognito_bff\["dev"\]\.aws_cognito_managed_login_branding\.bff\[0\]/);
 
@@ -104,13 +108,13 @@ test('RR-709 audit mode is manual, immutable and create-only', () => {
 });
 
 test('RR-709 managed-login checks use Terraform-supported set equality', () => {
-  assert.doesNotMatch(privateEnvironmentIdentity, /\bsetequals\s*\(/);
+  assert.doesNotMatch(applicationManagedLogin, /\bsetequals\s*\(/);
   assert.match(
-    privateEnvironmentIdentity,
+    applicationManagedLogin,
     /toset\(keys\(var\.private_environment_application_managed_login_domains\)\)\s*==\s*toset\(keys\(var\.private_environment_application_managed_login_certificate_arns\)\)/,
   );
   assert.match(
-    privateEnvironmentIdentity,
+    applicationManagedLogin,
     /toset\(keys\(var\.private_environment_application_managed_login_domains\)\)\s*==\s*var\.cognito_bff_managed_login_branding_environments/,
   );
 });
