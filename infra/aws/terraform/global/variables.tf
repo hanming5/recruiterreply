@@ -97,6 +97,41 @@ variable "enable_cognito_bff" {
   default     = false
 }
 
+variable "enable_application_identity" {
+  description = "Create separate application-owned Cognito pools and hosted domains for Dev/Test BFF authentication."
+  type        = bool
+  default     = false
+}
+
+variable "application_identity_environments" {
+  description = "Environments whose application-owned Cognito pool may be provisioned."
+  type        = set(string)
+  default     = ["dev"]
+
+  validation {
+    condition     = length(var.application_identity_environments) > 0 && alltrue([for env in var.application_identity_environments : contains(["dev", "test"], env)])
+    error_message = "Application identity may target only dev and test."
+  }
+}
+
+variable "application_identity_cognito_domain_prefixes" {
+  description = "Unique Cognito hosted-login domain prefixes for application identity, distinct from perimeter prefixes."
+  type        = map(string)
+  default     = {}
+}
+
+variable "application_identity_callback_urls" {
+  description = "Application Cognito callback URLs keyed by environment."
+  type        = map(list(string))
+  default     = {}
+}
+
+variable "application_identity_logout_urls" {
+  description = "Application Cognito logout URLs keyed by environment."
+  type        = map(list(string))
+  default     = {}
+}
+
 variable "cognito_bff_environments" {
   description = "Cognito BFF environments to provision."
   type        = set(string)

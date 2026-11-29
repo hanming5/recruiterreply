@@ -31,6 +31,10 @@ infrastructure deployment or state mutation is authorized by this change.
 - `global/`: account-wide resources, applied once
   - GitHub Actions OIDC provider + deploy role (`modules/github_oidc`), shared by
     `deploy-dev.yml`, `deploy-test.yml`, `deploy-prod.yml`
+  - Optional separate application Cognito identity resources
+    (`modules/application_identity`) for Dev/Test BFF authentication. The
+    private perimeter pool remains managed independently by
+    `modules/private_environment_identity`.
   - Frontend S3 buckets + CloudFront distributions for all three environments
     (`modules/frontend`, which fans out per environment internally via `for_each`)
   - State key: `recruiterreply/global/terraform.tfstate`
@@ -114,3 +118,9 @@ not run them.
   first time against these new backend keys — the existing single-state
   deployment needs to be split first, or `envs/dev` will try to recreate
   resources that already exist.
+
+Application Cognito identity changes require a separate reviewed global plan.
+When enabled, the application pool and BFF clients are created together, and
+the resulting identifiers plus client secrets must be written to the
+environment's existing backend secret through the approved secret operation.
+The perimeter Cognito variables must not be changed as part of that operation.

@@ -1,6 +1,38 @@
 {
   "variables": {
     "create_bff_session_infrastructure": true,
+    "enable_application_identity": true,
+    "application_identity_environments": ["dev"],
+    "application_identity_cognito_domain_prefixes": {
+      "dev": "recruiterreply-dev-application-178522450316"
+    },
+    "application_identity_callback_urls": {
+      "dev": ["https://dev.recruiterreply.com/api/auth/cognito/callback"]
+    },
+    "application_identity_logout_urls": {
+      "dev": ["https://dev.recruiterreply.com/login"]
+    },
+    "enable_cognito_bff": true,
+    "cognito_bff_environments": ["dev", "test"],
+    "cognito_bff_user_pool_ids": {
+      "test": "us-east-1_OUaaIhK6h"
+    },
+    "cognito_bff_resource_identifiers": {
+      "dev": "https://api.dev.recruiterreply.com",
+      "test": "https://api.test.recruiterreply.com"
+    },
+    "cognito_bff_callback_urls": {
+      "dev": ["https://dev.recruiterreply.com/api/auth/cognito/callback"],
+      "test": ["https://test.recruiterreply.com/api/auth/cognito/callback"]
+    },
+    "cognito_bff_logout_urls": {
+      "dev": ["https://dev.recruiterreply.com/login"],
+      "test": ["https://test.recruiterreply.com/login"]
+    },
+    "cognito_bff_supported_identity_providers": {
+      "dev": ["COGNITO"],
+      "test": ["COGNITO", "Google"]
+    },
     "enable_private_environment_identity": true,
     "private_environment_identity_environments": ["dev", "test"],
     "enable_private_edge_runtime_state": true,

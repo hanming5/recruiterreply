@@ -1,0 +1,107 @@
+terraform {
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = ">= 5.0"
+    }
+  }
+}
+
+variable "environment" {
+  type = string
+
+  validation {
+    condition     = contains(["dev", "test"], var.environment)
+    error_message = "Application identity may only target dev or test."
+  }
+}
+
+variable "domain_prefix" {
+  type = string
+
+  validation {
+    condition     = can(regex("^[a-z0-9-]{1,63}$", var.domain_prefix))
+    error_message = "The Cognito application domain prefix must be lowercase DNS-safe text."
+  }
+}
+
+variable "callback_urls" {
+  type = list(string)
+
+  validation {
+    condition     = length(var.callback_urls) > 0 && alltrue([for url in var.callback_urls : startswith(url, "https://")])
+    error_message = "Application Cognito callback URLs must be HTTPS."
+  }
+}
+
+variable "logout_urls" {
+  type = list(string)
+
+  validation {
+    condition     = length(var.logout_urls) > 0 && alltrue([for url in var.logout_urls : startswith(url, "https://")])
+    error_message = "Application Cognito logout URLs must be HTTPS."
+  }
+}
+
+variable "ses_from_email" {
+  type = string
+}
+
+variable "ses_source_arn" {
+  type = string
+}
+
+variable "tags" {
+  type    = map(string)
+  default = {}
+}
+
+resource "aws_cognito_user_pool" "application" {
+  name                     = "recruiterreply-${var.environment}-application"
+  deletion_protection      = "ACTIVE"
+  username_attributes      = ["email"]
+  auto_verified_attributes = ["email"]
+  mfa_configuration        = "OFF"
+  user_pool_tier           = "ESSENTIALS"
+
+  email_configuration {
+    email_sending_account = "DEVELOPER"
+    from_email_address    = var.ses_from_email
+    source_arn            = var.ses_source_arn
+  }
+
+  password_policy {
+    minimum_length                   = 14
+    require_lowercase                = true
+    require_numbers                  = true
+    require_symbols                  = true
+    require_uppercase                = true
+    temporary_password_validity_days = 2
+  }
+
+  account_recovery_setting {
+    recovery_mechanism {
+      name     = "verified_email"
+      priority = 1
+    }
+  }
+
+  tags = var.tags
+}
+
+resource "aws_cognito_user_pool_domain" "hosted" {
+  domain       = var.domain_prefix
+  user_pool_id = aws_cognito_user_pool.application.id
+}
+
+output "user_pool_id" {
+  value = aws_cognito_user_pool.application.id
+}
+
+output "issuer" {
+  value = "https://cognito-idp.us-east-1.amazonaws.com/${aws_cognito_user_pool.application.id}"
+}
+
+output "hosted_domain" {
+  value = aws_cognito_user_pool_domain.hosted.domain
+}
