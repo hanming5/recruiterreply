@@ -1,0 +1,177 @@
+name: Terraform read-only Dev app pool plan
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Exact reviewed main commit
+        required: true
+        type: string
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  dev-app-pool-plan:
+    # This protected environment supplies only the existing audit-role ARN and
+    # temporary Dev certificate input. It requires an independent approval.
+    runs-on: ubuntu-24.04
+    environment: terraform-readonly-audit
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: infra/aws/terraform/global
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Verify immutable trusted dispatch
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = "moojjoo/recruiterreply"
+          test "$GITHUB_REF" = "refs/heads/main"
+          [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$GITHUB_SHA" = "$EXPECTED_SHA"
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4
+        with:
+          terraform_version: '1.14.3'
+          terraform_wrapper: false
+      - name: Validate formatting
+        run: terraform fmt -check -recursive
+      - name: Validate protected Dev pool inputs
+        env:
+          NATIVE_DOMAIN: ${{ vars.DEV_NATIVE_APP_COGNITO_DOMAIN }}
+          CERTIFICATE_ARN: ${{ vars.DEV_NATIVE_APP_COGNITO_CERTIFICATE_ARN }}
+          AUDIT_ROLE_ARN: ${{ vars.TERRAFORM_AUDIT_ROLE_ARN }}
+        run: |
+          set -euo pipefail
+          test "$NATIVE_DOMAIN" = "app-auth-dev.recruiterreply.com"
+          [[ "$CERTIFICATE_ARN" =~ ^arn:aws:acm:us-east-1:[0-9]{12}:certificate/[0-9a-f-]+$ ]]
+          [[ "$AUDIT_ROLE_ARN" =~ ^arn:aws:iam::[0-9]{12}:role/[^[:space:]]+$ ]]
+      - name: Authenticate read-only AWS audit role
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6
+        with:
+          aws-region: us-east-1
+          role-to-assume: ${{ vars.TERRAFORM_AUDIT_ROLE_ARN }}
+          role-session-name: dev-app-pool-plan-${{ github.run_id }}
+      - name: Prepare reviewed audit and temporary Dev pool inputs
+        env:
+          NATIVE_DOMAIN: ${{ vars.DEV_NATIVE_APP_COGNITO_DOMAIN }}
+          CERTIFICATE_ARN: ${{ vars.DEV_NATIVE_APP_COGNITO_CERTIFICATE_ARN }}
+        run: |
+          set -euo pipefail
+          python3 "${{ github.workspace }}/.github/scripts/terraform-audit-inputs.py" \
+            --manifest "${{ github.workspace }}/.github/config/terraform-audit-global.json" \
+            --output "$RUNNER_TEMP/terraform-audit-global"
+          umask 077
+          jq -n \
+            --arg domain "$NATIVE_DOMAIN" \
+            --arg certificate "$CERTIFICATE_ARN" \
+            '{
+              private_environment_application_managed_login_domains: {dev: $domain},
+              private_environment_application_managed_login_certificate_arns: {dev: $certificate},
+              cognito_bff_managed_login_branding_environments: ["dev"]
+            }' > "$RUNNER_TEMP/dev-app-pool.tfvars.json"
+          jq -e \
+            --arg domain "$NATIVE_DOMAIN" \
+            --arg certificate "$CERTIFICATE_ARN" \
+            'keys == [
+                "cognito_bff_managed_login_branding_environments",
+                "private_environment_application_managed_login_certificate_arns",
+                "private_environment_application_managed_login_domains"
+              ]
+              and .private_environment_application_managed_login_domains == {dev: $domain}
+              and .private_environment_application_managed_login_certificate_arns == {dev: $certificate}
+              and .cognito_bff_managed_login_branding_environments == ["dev"]' \
+            "$RUNNER_TEMP/dev-app-pool.tfvars.json" > /dev/null
+      - name: Initialize existing remote state (no migration)
+        run: terraform init -input=false -lockfile=readonly -migrate-state=false
+      - name: Validate configuration
+        run: terraform validate -no-color
+      - name: Verify only the existing Dev app pool would change
+        run: |
+          set -euo pipefail
+          umask 077
+          target='module.application_identity["dev"].aws_cognito_user_pool.application'
+          plan_file="$RUNNER_TEMP/dev-app-pool.tfplan"
+          plan_log="$RUNNER_TEMP/dev-app-pool.log"
+          set +e
+          terraform plan -input=false -lock=false -detailed-exitcode -no-color \
+            -target="$target" \
+            -var-file="$RUNNER_TEMP/terraform-audit-global/global.tfvars.json" \
+            -var-file="$RUNNER_TEMP/dev-app-pool.tfvars.json" \
+            -out="$plan_file" > "$plan_log" 2>&1
+          code=$?
+          set -e
+          if [ "$code" -eq 0 ]; then
+            echo "No intended changes in the targeted plan; do not apply." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ "$code" -ne 2 ]; then
+            python3 "$GITHUB_WORKSPACE/.github/scripts/terraform-audit-diagnose.py" "$plan_log"
+            echo "::error::Dev app pool plan failed."
+            exit 1
+          fi
+          summary="$(terraform show -json "$plan_file" | jq -ecr --arg target "$target" '
+            def changed_paths($before; $after):
+              ((($before | keys) + ($after | keys)) | unique
+               | map(. as $k | select($before[$k] != $after[$k])));
+            def nested_paths($before; $after; $block):
+              changed_paths(($before[$block][0] // {}); ($after[$block][0] // {}))
+                | map($block + "." + .);
+            (.output_changes // {} | to_entries
+              | map(select(.value.actions != ["no-op"])
+                    | if (.key | test("^[A-Za-z0-9_-]+$"))
+                         and (.value.actions == ["create"] or .value.actions == ["update"] or .value.actions == ["delete"])
+                      then "\(.key) (\(.value.actions[0]))"
+                      else error("Unexpected root output metadata") end)) as $outputs
+            | if ($outputs | length) > 0 then {settings: [], outputs: $outputs} else
+            [.resource_changes[]? | select(.change.actions != ["no-op"])] as $changes
+            | if (($changes | length) != 1) then error("Unexpected change count") else $changes[0] end
+            | if .address != $target or .change.actions != ["update"] then error("Not an in-place Dev pool update") else .change end
+            | .before as $b | .after as $a | ($a.password_policy[0] // {}) as $p
+            | changed_paths($b; $a) as $fields
+            | if $b.name != "recruiterreply-dev-application" or $b.id == null or $b.id == "" or $a.id != $b.id
+                 or ([.after_unknown | .. | booleans | select(.)] | length) != 0
+                 or ($fields | length) == 0
+                 or ($fields - ["auto_verified_attributes", "email_configuration", "password_policy"] | length) != 0
+                 or $a.auto_verified_attributes != ["email"]
+                 or ($a.email_configuration | length) != 1
+                 or $a.email_configuration[0].email_sending_account != "DEVELOPER"
+                 or $a.email_configuration[0].source_arn != "arn:aws:ses:us-east-1:178522450316:identity/recruiterreply.com"
+                 or $a.email_configuration[0].from_email_address != "no-reply@recruiterreply.com"
+                 or ($a.password_policy | length) != 1
+                 or $p.minimum_length != 14
+                 or $p.require_lowercase != true or $p.require_numbers != true
+                 or $p.require_symbols != true or $p.require_uppercase != true
+                 or $p.temporary_password_validity_days != 2
+              then error("Unexpected Dev Cognito plan values")
+              else {settings: (($fields - ["email_configuration", "password_policy"])
+                    + nested_paths($b; $a; "email_configuration")
+                    + nested_paths($b; $a; "password_policy")), outputs: []} end end
+          ')"
+          settings="$(jq -er '.settings | join(", ")' <<< "$summary")"
+          outputs="$(jq -er '.outputs | join(", ")' <<< "$summary")"
+          if [ -n "$outputs" ]; then
+            echo "- Unexpected root output changes: $outputs" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::Root output changes require separate review. Do not apply this plan."
+            exit 1
+          fi
+          {
+            echo "### Verified one in-place Dev app pool update"
+            echo "- Commit: $GITHUB_SHA"
+            echo "- Changed settings: $settings"
+            echo "- Root output changes: none"
+            echo "- Password policy matches the full configuration declared in Terraform."
+            echo "- No apply. No raw plan or state published."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Remove temporary audit material
+        if: always()
+        run: |
+          python3 "$GITHUB_WORKSPACE/.github/scripts/terraform-audit-inputs.py" \
+            --manifest "$GITHUB_WORKSPACE/.github/config/terraform-audit-global.json" \
+            --output "$RUNNER_TEMP/terraform-audit-global" --cleanup
+          rm -rf "$RUNNER_TEMP/terraform-audit-global"
+          rm -f "$RUNNER_TEMP/dev-app-pool.tfvars.json" \
+            "$RUNNER_TEMP/dev-app-pool.tfplan" "$RUNNER_TEMP/dev-app-pool.log"
