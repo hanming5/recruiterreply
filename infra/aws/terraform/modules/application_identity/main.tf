@@ -56,6 +56,29 @@ variable "tags" {
   default = {}
 }
 
+variable "managed_login_domain" {
+  type    = string
+  default = ""
+
+  validation {
+    condition     = var.managed_login_domain == "" || var.managed_login_domain == "app-auth-dev.recruiterreply.com"
+    error_message = "The application managed-login domain is approved only for app-auth-dev.recruiterreply.com."
+  }
+}
+
+variable "managed_login_certificate_arn" {
+  type    = string
+  default = ""
+
+  validation {
+    condition = var.managed_login_certificate_arn == "" || can(regex(
+      "^arn:aws:acm:us-east-1:[0-9]{12}:certificate/[0-9a-f-]+$",
+      var.managed_login_certificate_arn
+    ))
+    error_message = "The application managed-login certificate must be a reviewed us-east-1 ACM certificate ARN."
+  }
+}
+
 resource "aws_cognito_user_pool" "application" {
   name                     = "recruiterreply-${var.environment}-application"
   deletion_protection      = "ACTIVE"
@@ -94,6 +117,22 @@ resource "aws_cognito_user_pool_domain" "hosted" {
   user_pool_id = aws_cognito_user_pool.application.id
 }
 
+resource "aws_cognito_user_pool_domain" "managed_login" {
+  count = var.managed_login_domain == "" ? 0 : 1
+
+  domain                = var.managed_login_domain
+  user_pool_id          = aws_cognito_user_pool.application.id
+  certificate_arn       = var.managed_login_certificate_arn
+  managed_login_version = 2
+
+  lifecycle {
+    precondition {
+      condition     = var.managed_login_certificate_arn != ""
+      error_message = "A reviewed ACM certificate is required for the application managed-login domain."
+    }
+  }
+}
+
 output "user_pool_id" {
   value = aws_cognito_user_pool.application.id
 }
@@ -104,4 +143,11 @@ output "issuer" {
 
 output "hosted_domain" {
   value = aws_cognito_user_pool_domain.hosted.domain
+}
+
+output "managed_login_distribution" {
+  value = var.managed_login_domain == "" ? null : {
+    domain_name = aws_cognito_user_pool_domain.managed_login[0].cloudfront_distribution
+    zone_id     = aws_cognito_user_pool_domain.managed_login[0].cloudfront_distribution_zone_id
+  }
 }

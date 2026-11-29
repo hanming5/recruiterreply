@@ -42,11 +42,17 @@ module "bff_sessions" {
 module "application_identity" {
   for_each = var.enable_application_identity ? var.application_identity_environments : toset([])
 
-  source         = "../modules/application_identity"
-  environment    = each.key
-  domain_prefix  = var.application_identity_cognito_domain_prefixes[each.key]
-  callback_urls  = var.application_identity_callback_urls[each.key]
-  logout_urls    = var.application_identity_logout_urls[each.key]
+  source        = "../modules/application_identity"
+  environment   = each.key
+  domain_prefix = var.application_identity_cognito_domain_prefixes[each.key]
+  callback_urls = var.application_identity_callback_urls[each.key]
+  logout_urls   = var.application_identity_logout_urls[each.key]
+  managed_login_domain = lookup(
+    var.private_environment_application_managed_login_domains, each.key, ""
+  )
+  managed_login_certificate_arn = lookup(
+    var.private_environment_application_managed_login_certificate_arns, each.key, ""
+  )
   ses_from_email = var.private_environment_ses_from_email
   ses_source_arn = var.private_environment_ses_source_arn
   tags           = var.tags

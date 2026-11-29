@@ -95,6 +95,10 @@ assert.match(identityModule, /auth_session_validity\s*=\s*10/);
 assert.match(applicationWiring, /setintersection\(/, 'Application and perimeter domain prefixes must be disjoint');
 assert.match(applicationIdentity, /name\s*=\s*"recruiterreply-\$\{var\.environment\}-application"/);
 assert.match(applicationIdentity, /resource "aws_cognito_user_pool_domain" "hosted"/);
+assert.match(applicationIdentity, /resource "aws_cognito_user_pool_domain" "managed_login"/);
+assert.match(applicationIdentity, /app-auth-dev\.recruiterreply\.com/);
+assert.match(applicationWiring, /module\.application_identity/);
+assert.match(applicationWiring, /aws_route53_record/);
 assert.match(applicationIdentity, /mfa_configuration\s*=\s*"OFF"/);
 assert.match(
   fs.readFileSync(path.join(root, 'main.tf'), 'utf8'),
