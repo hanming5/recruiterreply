@@ -17,7 +17,7 @@ export PLAYWRIGHT_ENV=dev
 export BASE_URL=https://dev.recruiterreply.com
 export PLAYWRIGHT_USERNAME='lower-environment-test-user@example.com'
 export PLAYWRIGHT_PASSWORD='use-a-local-secret-store'
-# Optional when the application user is different from the perimeter user.
+# Required: the application account is intentionally separate from the perimeter user.
 export PLAYWRIGHT_APP_USERNAME='lower-environment-app-user@example.com'
 export PLAYWRIGHT_APP_PASSWORD='use-a-local-secret-store'
 npx playwright install chromium
@@ -43,7 +43,7 @@ separately in the GitHub `dev` and `test` Environments:
 - `PLAYWRIGHT_USERNAME`
 - `PLAYWRIGHT_PASSWORD`
 - `PLAYWRIGHT_TOTP_SECRET`
-- `PLAYWRIGHT_APP_USERNAME` and `PLAYWRIGHT_APP_PASSWORD` when the application Cognito account differs from the perimeter account
+- `PLAYWRIGHT_APP_USERNAME` and `PLAYWRIGHT_APP_PASSWORD` for the separate application Cognito account
 - `PLAYWRIGHT_APP_TOTP_SECRET` when the application account differs and requires MFA
 
 Before an environment job or credential-bearing step can start, a separate
@@ -77,7 +77,7 @@ action-time owner approval, both environments were restricted to the branch
 named `main`; Test retained its separate required-reviewer rule. Verify those
 live policies remain in force before credentialed acceptance.
 
-The existing `PLAYWRIGHT_USERNAME` and `PLAYWRIGHT_PASSWORD` secrets are always used for the perimeter gate. The optional `PLAYWRIGHT_APP_*` secrets are used for the application login; if they are absent, the test falls back to the perimeter pair so a shared native-Cognito test account remains supported. Google is never used by the perimeter setup.
+The existing `PLAYWRIGHT_USERNAME` and `PLAYWRIGHT_PASSWORD` secrets are used only for the perimeter gate. The `PLAYWRIGHT_APP_*` secrets are required for the separate application login. Google is never used by the perimeter setup.
 
 This means a successful perimeter redirect alone is not an authenticated application test: the setup must complete the second application sign-in before the tools, refresh, deep-link, logout, and session-safety assertions run.
 

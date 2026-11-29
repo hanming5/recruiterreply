@@ -39,19 +39,41 @@ module "bff_sessions" {
   tags         = var.tags
 }
 
+module "application_identity" {
+  for_each = var.enable_application_identity ? var.application_identity_environments : toset([])
+
+  source         = "../modules/application_identity"
+  environment    = each.key
+  domain_prefix  = var.application_identity_cognito_domain_prefixes[each.key]
+  callback_urls  = var.application_identity_callback_urls[each.key]
+  logout_urls    = var.application_identity_logout_urls[each.key]
+  ses_from_email = var.private_environment_ses_from_email
+  ses_source_arn = var.private_environment_ses_source_arn
+  tags           = var.tags
+}
+
 module "cognito_bff" {
   for_each = var.enable_cognito_bff ? var.cognito_bff_environments : toset([])
 
   source = "../modules/cognito_bff"
 
-  environment         = each.key
-  user_pool_id        = var.cognito_bff_user_pool_ids[each.key]
+  environment = each.key
+  user_pool_id = coalesce(
+    try(module.application_identity[each.key].user_pool_id, null),
+    lookup(var.cognito_bff_user_pool_ids, each.key, "")
+  )
   resource_identifier = var.cognito_bff_resource_identifiers[each.key]
   callback_urls       = var.cognito_bff_callback_urls[each.key]
   logout_urls         = var.cognito_bff_logout_urls[each.key]
   # Application BFF only: the private environment edge identity module stays
   # native-Cognito-only, while the app can offer native email/password and Google.
-  supported_identity_providers  = lookup(var.cognito_bff_supported_identity_providers, each.key, ["COGNITO", "Google"])
+  supported_identity_providers = lookup(
+    var.cognito_bff_supported_identity_providers,
+    each.key,
+    var.enable_application_identity && contains(var.application_identity_environments, each.key)
+    ? ["COGNITO"]
+    : ["COGNITO", "Google"]
+  )
   enable_managed_login_branding = contains(var.cognito_bff_managed_login_branding_environments, each.key)
   tags                          = var.tags
 

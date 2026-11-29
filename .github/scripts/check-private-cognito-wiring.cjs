@@ -20,6 +20,11 @@ const identityModule = fs.readFileSync(
   path.join(root, '../modules/private_environment_identity/main.tf'),
   'utf8'
 );
+const applicationIdentity = fs.readFileSync(
+  path.join(root, '../modules/application_identity/main.tf'),
+  'utf8'
+);
+const applicationWiring = fs.readFileSync(path.join(root, 'application_identity.tf'), 'utf8');
 const enabledMatch = frontend.match(/\benabled\s*=\s*\(([\s\S]*?)\n\s*\)\n\s*is_ipv6_enabled/);
 assert.ok(enabledMatch, 'CloudFront enabled expression must remain reviewable');
 const enabledExpression = enabledMatch[1];
@@ -87,4 +92,12 @@ assert.match(identityModule, /YOUR VERIFICATION CODE/);
 assert.match(identityModule, /user-select:all/);
 assert.doesNotMatch(identityModule, /<button|<script/i, 'Cognito email must not advertise a nonfunctional copy control');
 assert.match(identityModule, /auth_session_validity\s*=\s*10/);
+assert.match(applicationWiring, /setintersection\(/, 'Application and perimeter domain prefixes must be disjoint');
+assert.match(applicationIdentity, /name\s*=\s*"recruiterreply-\$\{var\.environment\}-application"/);
+assert.match(applicationIdentity, /resource "aws_cognito_user_pool_domain" "hosted"/);
+assert.match(applicationIdentity, /mfa_configuration\s*=\s*"OFF"/);
+assert.match(
+  fs.readFileSync(path.join(root, 'main.tf'), 'utf8'),
+  /module\.application_identity\[each\.key\]\.user_pool_id/
+);
 console.log('Cognito and edge provisioning remain gated; Dev and Test require explicit release gates.');

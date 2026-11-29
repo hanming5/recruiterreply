@@ -45,3 +45,14 @@ output "cognito_bff_clients" {
     }
   }
 }
+
+output "application_cognito_identity" {
+  description = "Non-secret application Cognito pool and hosted-domain metadata."
+  value = {
+    for env, identity in module.application_identity : env => {
+      user_pool_id  = identity.user_pool_id
+      issuer        = identity.issuer
+      hosted_domain = identity.hosted_domain
+    }
+  }
+}

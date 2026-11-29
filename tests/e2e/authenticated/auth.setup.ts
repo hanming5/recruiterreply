@@ -10,9 +10,9 @@ const { approvedAuthenticationHosts } = require('../../../.github/scripts/authen
 const perimeterUsername = process.env.PLAYWRIGHT_USERNAME;
 const perimeterPassword = process.env.PLAYWRIGHT_PASSWORD;
 const perimeterTotpSecret = process.env.PLAYWRIGHT_TOTP_SECRET;
-const applicationUsername = process.env.PLAYWRIGHT_APP_USERNAME || perimeterUsername;
-const applicationPassword = process.env.PLAYWRIGHT_APP_PASSWORD || perimeterPassword;
-const applicationTotpSecret = process.env.PLAYWRIGHT_APP_TOTP_SECRET || perimeterTotpSecret;
+const applicationUsername = process.env.PLAYWRIGHT_APP_USERNAME;
+const applicationPassword = process.env.PLAYWRIGHT_APP_PASSWORD;
+const applicationTotpSecret = process.env.PLAYWRIGHT_APP_TOTP_SECRET;
 const lastTotpCodes = new Map<string, string>();
 const allowedAuthHosts = approvedAuthenticationHosts(
   process.env.PLAYWRIGHT_ALLOWED_AUTH_HOSTS || '',
@@ -135,12 +135,14 @@ async function authenticateSession(
   sessionLabel: string,
   storageStatePath: string,
 ) {
-  // Each fixture authenticates both security boundaries. When both layers
-  // intentionally share a TOTP seed, freshTotpCode can wait across two code
-  // windows before Cognito/network latency is considered.
+  // Each fixture authenticates both security boundaries. The application
+  // credentials are intentionally independent from the perimeter credentials.
   setup.setTimeout(180_000);
   if (!perimeterUsername || !perimeterPassword) {
     throw new Error('PLAYWRIGHT_USERNAME and PLAYWRIGHT_PASSWORD are required for perimeter validation.');
+  }
+  if (!applicationUsername || !applicationPassword) {
+    throw new Error('PLAYWRIGHT_APP_USERNAME and PLAYWRIGHT_APP_PASSWORD are required for application validation.');
   }
 
   const applicationOrigin = new URL(baseURL).origin;

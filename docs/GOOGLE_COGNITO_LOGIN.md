@@ -1,20 +1,23 @@
 # Google sign-in through Cognito
 
 RecruiterReply's active Dev/Test authentication path uses the Cognito BFF. The
+application BFF identity authority is separate from the Dev/Test perimeter
+Cognito pool; perimeter credentials are never used as application credentials.
 frontend must start Google through `/api/auth/cognito/start?provider=Google`;
 the legacy `/api/auth/google/*` JWT flow is not the deployed private-environment
 login path.
 
 ## Cognito configuration
 
-For each environment, create a Google OAuth web application and configure its
-callback to the Cognito user-pool domain:
+For each application environment that enables Google, create a Google OAuth
+web application and configure its callback to the application Cognito user-pool
+domain:
 
 ```text
 https://<cognito-domain>/oauth2/idpresponse
 ```
 
-Add Google as a social identity provider on the environment's user pool using
+Add Google as a social identity provider on the application pool using
 the client ID and secret stored in the approved environment configuration. The
 BFF app client must then include both providers:
 
