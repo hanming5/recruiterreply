@@ -69,6 +69,28 @@ test('logout clears the session', async ({ authedPage: page }) => {
   expect(await authToken(page)).toBeNull();
 });
 
+test('cookie-mode application logout keeps the perimeter session independent', async ({ authedPage: page }) => {
+  await page.route('**/config.js', async route => {
+    await route.fulfill({
+      contentType: 'application/javascript',
+      body: "window.__APP_CONFIG__ = { AUTH_MODE: 'cookie' };",
+    });
+  });
+  await page.goto('/dashboard');
+  const perimeterLogoutRequests: string[] = [];
+  page.on('request', request => {
+    if (request.url().includes('/_auth/logout')) perimeterLogoutRequests.push(request.url());
+  });
+
+  await expect(page.getByText(`Welcome, ${testUser.name}`).first()).toBeVisible();
+  const applicationLogout = page.waitForRequest('**/api/auth/logout');
+  await page.getByRole('button', { name: 'Logout' }).click();
+  await applicationLogout;
+
+  await expect(page).toHaveURL('/login');
+  expect(perimeterLogoutRequests).toEqual([]);
+});
+
 test.describe('expired session', () => {
   test.use({ apiRoutes: { 'GET /auth/me': { status: 401, body: {} } } });
 

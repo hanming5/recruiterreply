@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -282,6 +283,28 @@ public class AuthControllerTests
         var result = _sut.CognitoStart("LinkedIn");
 
         Assert.Equal(400, Assert.IsType<BadRequestObjectResult>(result).StatusCode);
+    }
+
+    [Fact]
+    public async Task Logout_RevokesApplicationSessionWithoutClearingPerimeterSession()
+    {
+        var sessions = new Mock<IBffSessionStore>();
+        var controller = new AuthController(_db, _passwordHashService, _jwtTokenService,
+            _googleAuthService.Object, new ConfigurationBuilder().Build(),
+            NullLogger<AuthController>.Instance, bffSessions: sessions.Object);
+        var httpContext = new DefaultHttpContext();
+        httpContext.Request.Headers.Cookie = "__Host-rr_session=application-session; rr_session=perimeter-session";
+        controller.ControllerContext = new ControllerContext { HttpContext = httpContext };
+
+        var result = await controller.Logout(CancellationToken.None);
+
+        Assert.IsType<NoContentResult>(result);
+        sessions.Verify(store => store.RevokeAsync("application-session", It.IsAny<CancellationToken>()), Times.Once);
+        var setCookies = httpContext.Response.Headers.SetCookie.ToArray();
+        Assert.Contains(setCookies, cookie => cookie is not null
+            && cookie.StartsWith("__Host-rr_session=", StringComparison.Ordinal));
+        Assert.DoesNotContain(setCookies, cookie => cookie is not null
+            && cookie.StartsWith("rr_session=", StringComparison.Ordinal));
     }
 
     // ----- Me -----

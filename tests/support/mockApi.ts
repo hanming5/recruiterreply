@@ -4,6 +4,7 @@ import * as fx from './fixtures';
 export interface MockResponse {
   status?: number;
   body?: unknown;
+  headers?: Record<string, string>;
 }
 
 /** Keyed by "METHOD /path" relative to /api, e.g. "POST /auth/login". */
@@ -13,6 +14,8 @@ export const defaultRoutes: MockRoutes = {
   'GET /auth/me': { body: fx.testUser },
   'POST /auth/login': { body: fx.authResponse },
   'POST /auth/register': { body: fx.authResponse },
+  'POST /auth/logout': { status: 204 },
+  'GET /auth/csrf': { body: { token: 'mock-csrf-token' }, headers: { 'Set-Cookie': '__Host-rr_csrf=mock-csrf-token; Path=/; Secure; SameSite=Strict' } },
   'POST /consent-events': { status: 204 },
   'POST /telemetry': { status: 204 },
   'GET /billing/usage': { body: fx.usage },
@@ -42,7 +45,7 @@ export async function mockApi(page: Page, overrides: MockRoutes = {}): Promise<s
       return;
     }
 
-    await route.fulfill({ status: mock.status ?? 200, json: mock.body ?? {} });
+    await route.fulfill({ status: mock.status ?? 200, headers: mock.headers, json: mock.body ?? {} });
   });
 
   return unmocked;
