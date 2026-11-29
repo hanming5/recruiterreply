@@ -14,6 +14,7 @@ const applicationUsername = process.env.PLAYWRIGHT_APP_USERNAME;
 const applicationPassword = process.env.PLAYWRIGHT_APP_PASSWORD;
 const applicationTotpSecret = process.env.PLAYWRIGHT_APP_TOTP_SECRET;
 const lastTotpCodes = new Map<string, string>();
+const cognitoControlTimeoutMs = 30_000;
 const allowedAuthHosts = approvedAuthenticationHosts(
   process.env.PLAYWRIGHT_ALLOWED_AUTH_HOSTS || '',
   process.env.PLAYWRIGHT_NATIVE_APP_AUTH_HOST || '',
@@ -53,7 +54,7 @@ async function waitForApprovedNavigation(
   }
 }
 
-async function visibleInput(page: Page, selectors: string, timeout = 0) {
+async function visibleInput(page: Page, selectors: string, timeout = cognitoControlTimeoutMs) {
   const deadline = Date.now() + timeout;
   do {
     const matches = page.locator(selectors);
@@ -98,6 +99,9 @@ async function completeCognitoLogin(
 
   assertCredentialDestination(page, label);
 
+  // Navigation is intentionally observed at commit so an OAuth callback cannot
+  // be missed. Cognito managed-login pages render their form after that commit,
+  // especially on a newly-provisioned custom domain, so wait for controls here.
   await (await visibleInput(page, 'input[name="username"], input[type="email"]')).fill(username);
   await (await visibleInput(page, 'input[name="password"], input[type="password"]')).fill(password);
   await (await visibleInput(
