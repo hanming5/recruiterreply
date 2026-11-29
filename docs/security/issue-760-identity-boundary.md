@@ -33,3 +33,8 @@ The application secret must also retain the existing API audience, callback and
 logout URIs, session table/KMS identifiers, and CSRF settings. Read back only
 non-secret metadata and secret key names during verification; never print client
 secrets, OAuth codes, tokens, cookies, or passwords.
+
+After the backend restarts with the rotated secret, the Dev acceptance check
+must authenticate once through the perimeter account and once through a
+different application-pool account, then verify that application logout leaves
+the perimeter session intact.
