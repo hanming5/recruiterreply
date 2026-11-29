@@ -25,6 +25,8 @@ const applicationIdentity = fs.readFileSync(
   'utf8'
 );
 const applicationWiring = fs.readFileSync(path.join(root, 'application_identity.tf'), 'utf8');
+const applicationMain = fs.readFileSync(path.join(root, 'main.tf'), 'utf8');
+const applicationManagedLogin = fs.readFileSync(path.join(root, 'application_managed_login.tf'), 'utf8');
 const enabledMatch = frontend.match(/\benabled\s*=\s*\(([\s\S]*?)\n\s*\)\n\s*is_ipv6_enabled/);
 assert.ok(enabledMatch, 'CloudFront enabled expression must remain reviewable');
 const enabledExpression = enabledMatch[1];
@@ -95,6 +97,10 @@ assert.match(identityModule, /auth_session_validity\s*=\s*10/);
 assert.match(applicationWiring, /setintersection\(/, 'Application and perimeter domain prefixes must be disjoint');
 assert.match(applicationIdentity, /name\s*=\s*"recruiterreply-\$\{var\.environment\}-application"/);
 assert.match(applicationIdentity, /resource "aws_cognito_user_pool_domain" "hosted"/);
+assert.match(applicationIdentity, /resource "aws_cognito_user_pool_domain" "managed_login"/);
+assert.match(applicationIdentity, /app-auth-dev\.recruiterreply\.com/);
+assert.match(applicationMain, /module\.application_identity/);
+assert.match(applicationManagedLogin, /resource\s+"aws_route53_record"\s+"application_managed_login"/);
 assert.match(applicationIdentity, /mfa_configuration\s*=\s*"OFF"/);
 assert.match(
   fs.readFileSync(path.join(root, 'main.tf'), 'utf8'),

@@ -5,7 +5,7 @@ const { isDeepStrictEqual } = require('node:util');
 const EXPECTED_CREATES = Object.freeze([
   'aws_route53_record.application_managed_login["dev"]',
   'module.cognito_bff["dev"].aws_cognito_managed_login_branding.bff[0]',
-  'module.private_environment_identity["dev"].aws_cognito_user_pool_domain.application_managed[0]',
+  'module.application_identity["dev"].aws_cognito_user_pool_domain.managed_login[0]',
 ]);
 
 class PlanRejectionError extends Error {
