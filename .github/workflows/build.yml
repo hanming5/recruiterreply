@@ -308,7 +308,6 @@ jobs:
       auth_mode: cookie
       frontend_url: https://dev.recruiterreply.com
       api_url: https://api-dev.recruiterreply.com
-      auth_mode: cookie
       robots_txt: |
         User-agent: *
         Disallow: /
