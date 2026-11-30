@@ -255,8 +255,16 @@ if (string.IsNullOrWhiteSpace(openAiKey))
     openAiKey = "sk-proj-NOT_CONFIGURED";
 }
 var openAiModel = builder.Configuration["OpenAI:Model"];
-builder.Services.AddSingleton<IOpenAIService>(sp =>
-    new OpenAIService(openAiKey, sp.GetRequiredService<ILogger<OpenAIService>>(), model: openAiModel));
+var openAiProvider = builder.Configuration["OpenAI:Provider"];
+if (string.Equals(openAiProvider, "deterministic", StringComparison.OrdinalIgnoreCase))
+{
+    builder.Services.AddSingleton<IOpenAIService, DeterministicAiService>();
+}
+else
+{
+    builder.Services.AddSingleton<IOpenAIService>(sp =>
+        new OpenAIService(openAiKey, sp.GetRequiredService<ILogger<OpenAIService>>(), model: openAiModel));
+}
 
 // Configure Stripe billing (test-mode key until the account goes live). No-op if unset —
 // billing endpoints will fail at call time rather than at startup, same pattern as OpenAI above.

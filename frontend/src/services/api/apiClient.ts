@@ -1,4 +1,4 @@
-import axios, { AxiosInstance } from "axios";
+import axios, { AxiosInstance, AxiosRequestConfig } from "axios";
 import { clearLegacyAuthState, ensureCsrfToken, isCookieAuthEnabled } from "../authMode";
 import { createTraceparent, reportTelemetry } from "../telemetry";
 
@@ -40,7 +40,22 @@ apiClient.interceptors.request.use(
 // Response interceptor
 apiClient.interceptors.response.use(
   (response) => response,
-  (error) => {
+  async (error) => {
+    const request = error.config as (AxiosRequestConfig & { _csrfRetried?: boolean }) | undefined;
+    const method = (request?.method || "").toLowerCase();
+    const csrfRejected = error.response?.status === 400
+      && ["post", "put", "patch", "delete"].includes(method)
+      && (error.response?.headers?.["x-rr-csrf-rejected"] === "true"
+        || error.response?.data?.error === "csrf_token_invalid");
+    if (csrfRejected && request && !request._csrfRetried) {
+      request._csrfRetried = true;
+      const csrfToken = await ensureCsrfToken(API_BASE_URL, true);
+      if (csrfToken) {
+        request.headers = request.headers ?? {};
+        request.headers["X-CSRF-TOKEN"] = csrfToken;
+        return apiClient.request(request);
+      }
+    }
     reportTelemetry({
       eventName: "ApiRequestFailed", severity: error.response?.status && error.response.status >= 500 ? "Error" : "Warning",
       traceId: error.response?.headers?.["x-trace-id"],

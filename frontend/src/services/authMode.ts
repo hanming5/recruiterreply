@@ -20,12 +20,19 @@ export const clearLegacyAuthState = (): void => {
 
 let csrfRequest: Promise<string> | null = null;
 
-export const ensureCsrfToken = async (apiBaseUrl: string): Promise<string | null> => {
+export const clearCsrfToken = (): void => {
+  if (typeof document === "undefined") return;
+  document.cookie = "__Host-rr_csrf=; Max-Age=0; Path=/; Secure; SameSite=Strict";
+};
+
+export const ensureCsrfToken = async (apiBaseUrl: string, forceRefresh = false): Promise<string | null> => {
   if (!isCookieAuthEnabled() || typeof window === "undefined") return null;
 
   // ASP.NET antiforgery uses a cookie token plus a distinct request token.
   // Only the server-issued request token belongs in the X-CSRF-TOKEN header;
   // the browser sends the paired cookie independently.
+  if (forceRefresh) clearCsrfToken();
+
   csrfRequest ??= fetch(`${apiBaseUrl.replace(/\/$/, "")}/auth/csrf`, {
     credentials: "include",
     headers: { Accept: "application/json" },

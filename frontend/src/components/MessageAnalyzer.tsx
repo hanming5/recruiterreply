@@ -1,6 +1,5 @@
 import React, { useState, memo } from "react";
-import { AxiosError } from "axios";
-import { analysisService, isQuotaExceededError } from "../services/api";
+import { analysisService, getUserFacingApiError, isQuotaExceededError } from "../services/api";
 import { AnalyzeMessageResponse } from "../types/index";
 import { useResultReveal } from "../hooks/useResultReveal";
 import { trackProductEvent } from "../utils/productAnalytics";
@@ -49,10 +48,7 @@ export const MessageAnalyzer: React.FC<AnalyzerProps> = memo(({ onResult }) => {
         showError("You've reached your plan's monthly limit for message analyses.");
       } else {
         trackProductEvent("feature_error", { feature: "analyze", error_code: "request_failed" });
-        const errorMessage =
-          (err instanceof AxiosError ? err.response?.data?.error : undefined) ||
-          (err instanceof Error ? err.message : null) ||
-          "Failed to analyze message. Please check backend configuration.";
+        const errorMessage = getUserFacingApiError(err, "Failed to analyze message. Please try again.");
         showError(errorMessage);
       }
     } finally {

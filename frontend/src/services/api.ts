@@ -1,4 +1,4 @@
-import axios, { AxiosError } from 'axios';
+import axios, { AxiosError, AxiosRequestConfig } from 'axios';
 import { clearLegacyAuthState, ensureCsrfToken, isCookieAuthEnabled } from './authMode';
 import {
   AnalyzeMessageRequest,
@@ -49,7 +49,23 @@ api.interceptors.request.use(
 // Error handler for all requests
 api.interceptors.response.use(
   (response) => response,
-  (error: AxiosError) => {
+  async (error: AxiosError) => {
+    const request = error.config as (AxiosRequestConfig & { _csrfRetried?: boolean }) | undefined;
+    const responseData = error.response?.data as { error?: unknown } | undefined;
+    const method = (request?.method || '').toLowerCase();
+    const csrfRejected = error.response?.status === 400
+      && ['post', 'put', 'patch', 'delete'].includes(method)
+      && (error.response?.headers?.['x-rr-csrf-rejected'] === 'true'
+        || responseData?.error === 'csrf_token_invalid');
+    if (csrfRejected && request && !request._csrfRetried) {
+      request._csrfRetried = true;
+      const csrfToken = await ensureCsrfToken(API_BASE_URL, true);
+      if (csrfToken) {
+        request.headers = request.headers ?? {};
+        request.headers['X-CSRF-TOKEN'] = csrfToken;
+        return api.request(request);
+      }
+    }
     reportTelemetry({
       eventName: 'ApiRequestFailed', severity: error.response?.status && error.response.status >= 500 ? 'Error' : 'Warning',
       traceId: error.response?.headers?.['x-trace-id'],
@@ -109,8 +125,11 @@ export const comparisonService = {
 function handleApiError(error: unknown): Error {
   if (error instanceof AxiosError) {
     const status = error.response?.status;
-    if (error.response?.data?.error) {
+    if (status !== 500 && error.response?.data?.error) {
       return Object.assign(new Error(error.response.data.error), { status });
+    }
+    if (status === 500) {
+      return Object.assign(new Error('The server could not complete this request. Please try again shortly.'), { status });
     }
     if (error.code === 'ECONNABORTED') {
       return Object.assign(new Error('Request timeout. Is the backend running on port 5002?'), { status });
@@ -121,6 +140,24 @@ function handleApiError(error: unknown): Error {
     return error;
   }
   return error instanceof Error ? error : new Error('Unknown error');
+}
+
+export function getUserFacingApiError(error: unknown, fallback: string): string {
+  const axiosError = error instanceof AxiosError ? error : null;
+  const status = axiosError?.response?.status ?? (error as { status?: number } | null)?.status;
+  const responseData = axiosError?.response?.data as { error?: unknown } | undefined;
+  const code = responseData?.error;
+  const message = error instanceof Error ? error.message : undefined;
+  if (code === 'csrf_token_invalid' || message === 'csrf_token_invalid' || status === 401) {
+    return 'Your session expired. Please refresh the page and sign in again.';
+  }
+  if (status === 403) return 'You are not authorized to perform this action.';
+  if (typeof code === 'string' && code.length > 0) return code;
+  if (message) return message;
+  if (status === 502) return 'The AI service is temporarily unavailable. Please try again shortly.';
+  if (status === 500) return 'Something went wrong on the server. Please try again shortly.';
+  if (error instanceof Error && error.message) return error.message;
+  return fallback;
 }
 
 // 402 means the caller's plan quota is exhausted (see backend QuotaExceededException) —

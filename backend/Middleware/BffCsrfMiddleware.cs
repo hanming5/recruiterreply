@@ -56,6 +56,13 @@ public sealed class BffCsrfMiddleware
                 context.Request.Cookies.ContainsKey("__Host-rr_csrf"),
                 context.Request.Cookies["__Host-rr_csrf"]?.Length ?? 0);
             context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            context.Response.Headers["X-RR-CSRF-REJECTED"] = "true";
+            context.Response.ContentType = "application/json";
+            await context.Response.WriteAsJsonAsync(new
+            {
+                error = "csrf_token_invalid",
+                message = "The security token expired. Please retry the request."
+            });
             return;
         }
 

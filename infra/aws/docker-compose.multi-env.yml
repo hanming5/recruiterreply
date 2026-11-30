@@ -34,6 +34,9 @@ services:
       AWS_REGION: us-east-1
       AWS_SECRETS_MANAGER_SECRET_NAME: recruiterreply/dev/backend-app-secrets
       LEGACY_AUTH_ENABLED: "true"
+      # Set OPENAI_PROVIDER_DEV=deterministic only in the protected Dev smoke
+      # environment. Normal Dev users retain the live provider by default.
+      OpenAI__Provider: ${OPENAI_PROVIDER_DEV:-openai}
       Jwt__Key: ${JWT_KEY_DEV}
       Google__ClientId: ${GOOGLE_CLIENT_ID}
       Google__ClientSecret: ${GOOGLE_CLIENT_SECRET}

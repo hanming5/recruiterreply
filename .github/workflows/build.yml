@@ -325,9 +325,43 @@ jobs:
           DEV_CLOUDFRONT_DOMAIN: ${{ vars.DEV_CLOUDFRONT_DOMAIN }}
         run: node .github/scripts/private-dev-smoke.cjs --boundary-only
 
+  authenticated-dev-playwright:
+    needs: deploy-dev
+    if: github.ref == 'refs/heads/main' && needs.deploy-dev.result == 'success' && vars.DEV_AUTHENTICATED_SMOKE_READY == 'true'
+    runs-on: ubuntu-24.04
+    environment: dev
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: lts/*
+      - name: Install dependencies
+        run: npm ci
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+      - name: Run authenticated Dev smoke suite
+        env:
+          DEV_SMOKE_BASE_URL: https://dev.recruiterreply.com
+          DEV_SMOKE_EMAIL: ${{ secrets.DEV_SMOKE_EMAIL }}
+          DEV_SMOKE_PASSWORD: ${{ secrets.DEV_SMOKE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          response=$(curl --fail-with-body --silent --show-error \
+            -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=recruiterreply-dev-smoke")
+          token=$(jq --exit-status --raw-output '.value' <<< "$response")
+          test -n "$token"
+          test -n "$DEV_SMOKE_EMAIL"
+          test -n "$DEV_SMOKE_PASSWORD"
+          echo '::add-mask::'"$token"
+          DEV_SMOKE_OIDC_TOKEN="$token" npx playwright test tests/e2e/dev-authenticated.spec.ts
+
   dev-ready-notification:
-    needs: [deploy-dev, verify-dev-seo-http]
-    if: github.ref == 'refs/heads/main' && needs.deploy-dev.result == 'success' && needs.verify-dev-seo-http.result == 'success'
+    needs: [deploy-dev, verify-dev-seo-http, authenticated-dev-playwright]
+    if: github.ref == 'refs/heads/main' && needs.deploy-dev.result == 'success' && needs.verify-dev-seo-http.result == 'success' && needs.authenticated-dev-playwright.result == 'success'
     runs-on: ubuntu-24.04
     steps:
       - name: Publish Dev-ready handoff
@@ -345,8 +379,8 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   reconcile-dev-issues:
-    needs: [deploy-dev, verify-dev-seo-http]
-    if: github.ref == 'refs/heads/main' && needs.deploy-dev.result == 'success' && needs.verify-dev-seo-http.result == 'success'
+    needs: [deploy-dev, verify-dev-seo-http, authenticated-dev-playwright]
+    if: github.ref == 'refs/heads/main' && needs.deploy-dev.result == 'success' && needs.verify-dev-seo-http.result == 'success' && needs.authenticated-dev-playwright.result == 'success'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -372,7 +406,7 @@ jobs:
             await reconcile({github, context, core});
 
   dev-lockdown-status:
-    needs: [verify, build, deploy-dev, verify-dev-seo-http]
+    needs: [verify, build, deploy-dev, verify-dev-seo-http, authenticated-dev-playwright]
     if: always() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
     steps:
@@ -383,6 +417,7 @@ jobs:
           BUILD: ${{ needs.build.result }}
           DEPLOY: ${{ needs.deploy-dev.result }}
           SMOKE: ${{ needs.verify-dev-seo-http.result }}
+          AUTHENTICATED_SMOKE: ${{ needs.authenticated-dev-playwright.result }}
         run: |
           {
             echo '### Dev deployment evidence'
@@ -390,9 +425,10 @@ jobs:
             echo "- Build: $BUILD"
             echo "- Deployment: $DEPLOY"
             echo "- External SEO smoke: $SMOKE"
+            echo "- Authenticated Playwright smoke: $AUTHENTICATED_SMOKE"
             if [[ "$READY" != 'true' ]]; then
               echo '**BLOCKED BY SECURITY LOCKDOWN:** Dev deployment and public HTTP checks were intentionally not attempted. No Dev acceptance evidence exists. Do not promote or auto-close issues.'
-            elif [[ "$DEPLOY" != 'success' || "$SMOKE" != 'success' ]]; then
+            elif [[ "$DEPLOY" != 'success' || "$SMOKE" != 'success' || "$AUTHENTICATED_SMOKE" != 'success' ]]; then
               echo '**NOT VERIFIED:** Authenticated deployment checks did not complete successfully. Do not promote or auto-close issues.'
             else
               echo 'Dev deployment and configured smoke checks succeeded.'
