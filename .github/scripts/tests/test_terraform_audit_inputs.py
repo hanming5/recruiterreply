@@ -122,6 +122,16 @@ class AuditInputsTests(unittest.TestCase):
             self.assertEqual(AUDIT.main(), 1)
         self.assertNotIn("private-signed-url", stderr.getvalue())
 
+    def test_checksum_mismatch_reports_only_the_environment(self):
+        manifest = Path(self.temp.name) / "manifest.json"
+        manifest.write_text(json.dumps(self.manifest))
+        stderr = io.StringIO()
+        args = ["audit", "--manifest", str(manifest), "--output", str(self.output)]
+        with patch("sys.argv", args), patch.object(AUDIT, "prepare", side_effect=AUDIT.ReviewedPackageMismatch("dev")), contextlib.redirect_stderr(stderr):
+            self.assertEqual(AUDIT.main(), 1)
+        self.assertIn("Reviewed dev edge package checksum does not match", stderr.getvalue())
+        self.assertNotIn(self.digest, stderr.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

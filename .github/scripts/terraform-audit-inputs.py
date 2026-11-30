@@ -19,6 +19,12 @@ PACKAGE_PATHS = {
 }
 
 
+class ReviewedPackageMismatch(ValueError):
+    def __init__(self, environment):
+        self.environment = environment
+        super().__init__("Deployed package differs from reviewed checksum")
+
+
 def validate_url(url):
     parsed = urllib.parse.urlsplit(url)
     if (parsed.scheme != "https" or parsed.username or parsed.password
@@ -73,7 +79,7 @@ def prepare(manifest, output, get_metadata=describe, get_bytes=download, package
     for env, package in manifest["packages"].items():
         metadata = get_metadata(package["function_name"])
         if metadata["sha"] != package["sha256_base64"]:
-            raise ValueError("Deployed package differs from reviewed checksum")
+            raise ReviewedPackageMismatch(env)
         validate_url(metadata["url"])
         data = get_bytes(metadata["url"])
         actual = base64.b64encode(hashlib.sha256(data).digest()).decode()
@@ -112,6 +118,11 @@ def main():
             cleanup(args.output)
             return 0
         prepare(json.loads(Path(args.manifest).read_text()), args.output)
+    except ReviewedPackageMismatch as exc:
+        # Only print the environment identifier from the validated manifest.
+        environment = exc.environment if exc.environment in ("dev", "test") else "unknown"
+        print(f"::error::Reviewed {environment} edge package checksum does not match deployed metadata; stop and review package provenance.", file=sys.stderr)
+        return 1
     except Exception:
         # AWS errors may include signed download URLs. Never echo exceptions.
         print("::error::Audit input preparation failed; check reviewed metadata, package checksums and read permissions.", file=sys.stderr)
