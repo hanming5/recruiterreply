@@ -1,6 +1,5 @@
 import React, { useState } from "react";
-import { AxiosError } from "axios";
-import { replyService, isQuotaExceededError } from "../services/api";
+import { getUserFacingApiError, replyService, isQuotaExceededError } from "../services/api";
 import { GenerateReplyResponse } from "../types/index";
 import { useResultReveal } from "../hooks/useResultReveal";
 import { trackProductEvent } from "../utils/productAnalytics";
@@ -81,9 +80,7 @@ export const ReplyGenerator: React.FC<ReplyGeneratorProps> = ({ onResult }) => {
         showError("You've reached your plan's monthly limit for reply generation.");
       } else {
         trackProductEvent("feature_error", { feature: "generate", error_code: "request_failed" });
-        const message =
-          err instanceof AxiosError ? err.response?.data?.error : undefined;
-        showError(message || "Failed to generate reply. Check your OpenAI API key.");
+        showError(getUserFacingApiError(err, "Failed to generate reply. Please try again."));
       }
     } finally {
       setLoading(false);

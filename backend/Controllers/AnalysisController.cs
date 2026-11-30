@@ -40,7 +40,7 @@ public class AnalysisController : ControllerBase
         catch (InvalidOperationException ex)
         {
             _logger.LogWarning(ex, "OpenAI operation failed in AnalyzeRecruiterMessage");
-            return StatusCode(502, new { error = ex.Message });
+            return StatusCode(502, new { error = "The AI service is temporarily unavailable. Please try again shortly." });
         }
         catch (Exception ex)
         {

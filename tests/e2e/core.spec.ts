@@ -22,7 +22,7 @@ test.describe('message analyzer', () => {
       await page.getByLabel('Recruiter message input').fill('Hello');
       await page.getByRole('button', { name: /Analyze Message/ }).click();
 
-      await expect(page.getByRole('alert')).toContainText('Upstream AI failure');
+      await expect(page.getByRole('alert')).toContainText('The server could not complete this request');
     });
   });
 });
@@ -78,7 +78,7 @@ test.describe('reply generator', () => {
       await page.getByLabel('Recruiter message', { exact: true }).fill('Hello');
       await page.getByRole('button', { name: /Generate Reply/ }).click();
 
-      await expect(page.getByRole('alert')).toContainText('Failed to generate reply');
+      await expect(page.getByRole('alert')).toContainText('The server could not complete this request');
     });
   });
 });
@@ -114,7 +114,7 @@ test.describe('offer comparison', () => {
     test('shows the error', async ({ authedPage: page }) => {
       await page.goto('/compare');
       await fillOffers(page);
-      await expect(page.getByText(/Failed to compare offers/)).toBeVisible();
+      await expect(page.getByText(/The server could not complete this request/)).toBeVisible();
     });
   });
 });

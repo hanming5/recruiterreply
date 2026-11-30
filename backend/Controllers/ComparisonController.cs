@@ -40,7 +40,7 @@ public class ComparisonController : ControllerBase
         catch (InvalidOperationException ex)
         {
             _logger.LogWarning(ex, "OpenAI operation failed in CompareOffers");
-            return StatusCode(502, new { error = ex.Message });
+            return StatusCode(502, new { error = "The AI service is temporarily unavailable. Please try again shortly." });
         }
         catch (Exception ex)
         {

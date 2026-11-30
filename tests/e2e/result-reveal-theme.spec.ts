@@ -121,7 +121,7 @@ test('an asynchronous error is announced, focused, and revealed', async ({ authe
   await page.goto('/analyze');
   await tools[0].submit(page);
   const alert = page.getByRole('alert');
-  await expect(alert).toContainText('Upstream failure');
+  await expect(alert).toContainText('The server could not complete this request');
   await expect(alert).toBeFocused();
   expect(await scrollCalls(page)).toEqual(['smooth']);
 });

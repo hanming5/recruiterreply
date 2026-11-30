@@ -50,6 +50,12 @@ async function waitForApprovedNavigation(
     // Playwright's navigation diagnostics include the complete URL. OAuth
     // callbacks contain one-time code/state values, so replace those details
     // with a stable failure message before the reporter can print them.
+    const destination = new URL(page.url());
+    const queryKeys = [...destination.searchParams.keys()].sort().join(',') || 'none';
+    console.error(
+      `${label} did not reach an approved destination: ` +
+      `origin=${destination.origin}; path=${destination.pathname}; query_keys=${queryKeys}`,
+    );
     throw new Error(`${label} did not reach an approved destination.`);
   }
 }
