@@ -39,10 +39,6 @@ on:
       robots_txt:
         required: true
         type: string
-      auth_mode:
-        required: false
-        default: legacy
-        type: string
 permissions:
   # The deployment must explicitly dispatch the matching authenticated suite;
   # deployment_status is not emitted reliably for reusable workflow promotions.
