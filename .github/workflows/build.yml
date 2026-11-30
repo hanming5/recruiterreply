@@ -345,8 +345,10 @@ jobs:
       - name: Run authenticated Dev smoke suite
         env:
           DEV_SMOKE_BASE_URL: https://dev.recruiterreply.com
-          DEV_SMOKE_EMAIL: ${{ secrets.DEV_SMOKE_EMAIL }}
-          DEV_SMOKE_PASSWORD: ${{ secrets.DEV_SMOKE_PASSWORD }}
+          # Prefer dedicated Dev smoke names, while remaining compatible with
+          # the existing approved Playwright credential names in environment `dev`.
+          DEV_SMOKE_EMAIL: ${{ secrets.DEV_SMOKE_EMAIL || secrets.PLAYWRIGHT_USERNAME }}
+          DEV_SMOKE_PASSWORD: ${{ secrets.DEV_SMOKE_PASSWORD || secrets.PLAYWRIGHT_PASSWORD }}
         run: |
           set -euo pipefail
           response=$(curl --fail-with-body --silent --show-error \
