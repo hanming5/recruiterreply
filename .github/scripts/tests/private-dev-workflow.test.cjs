@@ -12,6 +12,8 @@ const authenticatedSetup = readFileSync(join(root, '../tests/e2e/authenticated/a
 
 test('Dev deployment remains opt-in and mints only short-lived OIDC smoke credentials', () => {
   assert.match(build, /DEV_AUTHENTICATED_SMOKE_READY == 'true'/);
+  assert.match(build, /DEV_SMOKE_EMAIL: \$\{\{ secrets\.DEV_SMOKE_EMAIL \|\| secrets\.PLAYWRIGHT_USERNAME \}\}/);
+  assert.match(build, /DEV_SMOKE_PASSWORD: \$\{\{ secrets\.DEV_SMOKE_PASSWORD \|\| secrets\.PLAYWRIGHT_PASSWORD \}\}/);
   assert.doesNotMatch(build, /DEV_SMOKE_(SESSION_COOKIE|API_TOKEN)/);
   assert.match(promote, /id-token: write/);
   assert.match(promote, /audience=recruiterreply-dev-smoke/);
