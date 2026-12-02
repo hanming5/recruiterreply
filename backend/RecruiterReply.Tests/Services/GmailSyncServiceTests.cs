@@ -108,6 +108,36 @@ public class GmailSyncServiceTests
         Assert.Equal("ok", connection.LastSyncStatus);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("history-50")]
+    public async Task SyncConnectionAsync_WhenMessageArrivesDuringProcessing_DoesNotAdvanceCursorPastIt(string? startHistoryId)
+    {
+        var connection = BuildConnection(historyId: startHistoryId);
+        _connectionRepository.Setup(r => r.GetByIdAsync(connection.Id, It.IsAny<CancellationToken>())).ReturnsAsync(connection);
+        _oAuthService.Setup(o => o.GetValidAccessTokenAsync(connection, It.IsAny<CancellationToken>())).ReturnsAsync("access-token");
+        _apiClient.Setup(a => a.ListRecentInboxMessageIdsAsync("access-token", It.IsAny<CancellationToken>())).ReturnsAsync(["msg1"]);
+        _apiClient.Setup(a => a.ListMessageIdsSinceHistoryAsync("access-token", "history-50", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new GmailHistoryResult { HistoryExpired = false, MessageIds = ["msg1"] });
+
+        // The mailbox moves on while the batch is being processed: a new message lands in the
+        // inbox and Gmail's current historyId advances past it.
+        var mailboxHistoryId = "history-200";
+        _apiClient.Setup(a => a.GetProfileHistoryIdAsync("access-token", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => mailboxHistoryId);
+        _pipeline.Setup(p => p.ProcessMessageAsync(connection, "access-token", "msg1", It.IsAny<CancellationToken>()))
+            .Callback(() => mailboxHistoryId = "history-300")
+            .Returns(Task.CompletedTask);
+
+        await _sut.SyncConnectionAsync(connection.Id);
+
+        // The cursor must stay at the position the listing covered, so the next poll's
+        // history listing still includes the message that arrived mid-batch.
+        Assert.Equal("history-200", connection.HistoryId);
+        Assert.Equal("ok", connection.LastSyncStatus);
+        _apiClient.Verify(a => a.GetProfileHistoryIdAsync("access-token", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
     [Fact]
     public async Task SyncConnectionAsync_WhenHistoryExpired_FallsBackToRecentInboxBaseline()
     {

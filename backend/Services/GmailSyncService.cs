@@ -41,6 +41,11 @@ public class GmailSyncService : IGmailSyncService
         {
             var accessToken = await _oAuthService.GetValidAccessTokenAsync(connection, cancellationToken);
 
+            // Snapshot the mailbox position before listing. Reading it after the batch would skip
+            // anything that arrived while messages were being processed (each one can wait on an
+            // LLM call). Messages listed twice as a result are de-duplicated by the pipeline.
+            var nextHistoryId = await _apiClient.GetProfileHistoryIdAsync(accessToken, cancellationToken);
+
             IReadOnlyList<string> messageIds;
             if (string.IsNullOrEmpty(connection.HistoryId))
             {
@@ -75,9 +80,7 @@ public class GmailSyncService : IGmailSyncService
                 }
             }
 
-            var newHistoryId = await _apiClient.GetProfileHistoryIdAsync(accessToken, cancellationToken);
-
-            connection.HistoryId = newHistoryId;
+            connection.HistoryId = nextHistoryId;
             var now = TimeProvider.System.GetUtcNow().UtcDateTime;
             connection.LastSyncedAt = now;
             connection.LastSyncStatus = "ok";
