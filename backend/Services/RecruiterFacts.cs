@@ -23,7 +23,13 @@ public class RecruiterFacts
     [JsonPropertyName("agency")] public string? Agency { get; set; }
     [JsonPropertyName("skills")] public List<string> Skills { get; set; } = [];
 
+    private bool StatesRate => RateMin is not null || RateMax is not null;
+
     /// <summary>Overlays any facts stated in <paramref name="newer"/> onto this instance (later thread messages win).</summary>
+    /// <remarks>
+    /// The rate is one fact: when <paramref name="newer"/> states an amount, its min, max and unit replace the
+    /// earlier ones together, so "$90/hr" followed by "$150k/yr" never becomes a 90–150000 per-year range.
+    /// </remarks>
     public RecruiterFacts MergeWith(RecruiterFacts newer) => new()
     {
         IsRecruiter = IsRecruiter || newer.IsRecruiter,
@@ -31,9 +37,9 @@ public class RecruiterFacts
         Company = newer.Company ?? Company,
         EndClient = newer.EndClient ?? EndClient,
         EmploymentType = newer.EmploymentType ?? EmploymentType,
-        RateMin = newer.RateMin ?? RateMin,
-        RateMax = newer.RateMax ?? RateMax,
-        RateUnit = newer.RateUnit ?? RateUnit,
+        RateMin = newer.StatesRate ? newer.RateMin : RateMin,
+        RateMax = newer.StatesRate ? newer.RateMax : RateMax,
+        RateUnit = newer.StatesRate ? newer.RateUnit : newer.RateUnit ?? RateUnit,
         Location = newer.Location ?? Location,
         WorkMode = newer.WorkMode ?? WorkMode,
         DurationMonths = newer.DurationMonths ?? DurationMonths,

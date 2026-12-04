@@ -160,4 +160,58 @@ public class CareerRulesEngineTests
         Assert.Equal("remote", merged.WorkMode);
         Assert.Equal(100, merged.RateMax);
     }
+
+    [Fact]
+    public void MergeWith_NewerRateReplacesEarlierRateAsAGroup()
+    {
+        // "$90/hr" in the first email, then "starting at $150k/yr" in a reply.
+        var first = new RecruiterFacts { RateMin = 90, RateMax = 90, RateUnit = "hour" };
+        var reply = new RecruiterFacts { RateMin = 150000, RateUnit = "year" };
+
+        var merged = first.MergeWith(reply);
+
+        Assert.Equal(150000, merged.RateMin);
+        Assert.Null(merged.RateMax);
+        Assert.Equal("year", merged.RateUnit);
+    }
+
+    [Fact]
+    public void MergeWith_NewerRateWithoutUnitDoesNotInheritEarlierUnit()
+    {
+        var first = new RecruiterFacts { RateMax = 90, RateUnit = "hour" };
+        var reply = new RecruiterFacts { RateMax = 150000 };
+
+        var merged = first.MergeWith(reply);
+
+        Assert.Equal(150000, merged.RateMax);
+        Assert.Null(merged.RateUnit);
+    }
+
+    [Fact]
+    public void MergeWith_NewerUnitOnlyKeepsEarlierAmounts()
+    {
+        var first = new RecruiterFacts { RateMin = 80, RateMax = 90 };
+        var reply = new RecruiterFacts { RateUnit = "hour" };
+
+        var merged = first.MergeWith(reply);
+
+        Assert.Equal(80, merged.RateMin);
+        Assert.Equal(90, merged.RateMax);
+        Assert.Equal("hour", merged.RateUnit);
+    }
+
+    [Fact]
+    public void Evaluate_SalaryInReplyIsNotMixedWithEarlierHourlyRate()
+    {
+        var profile = Profile();
+        var first = CompleteFacts();
+        first.RateMin = 90;
+        first.RateMax = 90;
+        first.RateUnit = "hour";
+        var reply = new RecruiterFacts { RateMin = 170000, RateUnit = "year" };
+
+        var decision = CareerRulesEngine.Evaluate(first.MergeWith(reply), profile);
+
+        Assert.Equal(TriageStates.Qualified, decision.State);
+    }
 }
